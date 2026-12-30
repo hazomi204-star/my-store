@@ -160,39 +160,23 @@ async function gate(context: APIContext, next: MiddlewareNext): Promise<Response
   // 1. Localhost dev has no Access edge — don't lock yourself out.
   if (import.meta.env.DEV) return next();
 
-  // 2. Steady state: an admin password is set (via the setup wizard) → require a
-  //    valid signed session. Checked before the Access header so it can't be
-  //    bypassed by forging it.
-  const cred = await adminCredential(env.DB);
-  if (cred.enabled) {
-    // The login page itself must be reachable unauthenticated (to log in).
-    if (path === '/admin/login') return next();
-    const session = context.cookies.get('admin_session')?.value ?? null;
-    // Sign/verify with AUTH_SECRET (high-entropy key); the credential is the bound tag.
-    const signingKey = env.AUTH_SECRET || cred.tagSource;
-    if (await verifySession(session, signingKey, cred.tagSource, Date.now() / 1000)) return next();
-    // Not authenticated: humans go to the login form, API callers get 401.
-    if (path.startsWith('/api/')) {
-      return new Response('Authentication required.', { status: 401 });
+  // 2. Cloudflare Access, when configured, is mandatory — a password session
+  // must never become a way around the edge identity check (for example by
+  // hitting workers.dev directly). With both configured they are two factors:
+  // Access first, then the password session below.
+  const accessConfigured = Boolean(env.CF_ACCESS_TEAM_DOMAIN || env.CF_ACCESS_AUD);
+  if (accessConfigured) {
+    const access = accessGateDecision(
+      context.request.headers.get('Cf-Access-Jwt-Assertion'),
+      env.CF_ACCESS_TEAM_DOMAIN,
+      env.CF_ACCESS_AUD,
+    );
+    if (access.action !== 'verify') {
+      return new Response(
+        access.action === 'deny' ? access.message : 'Cloudflare Access authentication required.',
+        { status: 403 },
+      );
     }
-    return context.redirect('/admin/login', 303);
-  }
-
-  // 3. Cloudflare Access. The edge injects a signed JWT into the origin request.
-  //    We ALWAYS verify its signature (against the team JWKS) — the header is
-  //    otherwise trivially forgeable against the public *.workers.dev origin,
-  //    which bypasses the edge Access app bound to your custom hostname. So
-  //    Access mode REQUIRES CF_ACCESS_TEAM_DOMAIN + CF_ACCESS_AUD; without both we
-  //    fail closed rather than trust an unverifiable header.
-  const access = accessGateDecision(
-    context.request.headers.get('Cf-Access-Jwt-Assertion'),
-    env.CF_ACCESS_TEAM_DOMAIN,
-    env.CF_ACCESS_AUD,
-  );
-  if (access.action === 'deny') {
-    return new Response(access.message, { status: 403 });
-  }
-  if (access.action === 'verify') {
     let identity = null;
     try {
       identity = await verifyAccessJwt(access.token, {
@@ -202,12 +186,35 @@ async function gate(context: APIContext, next: MiddlewareNext): Promise<Response
     } catch {
       identity = null; // JWKS unreachable etc. → fail closed
     }
-    if (identity) {
-      context.locals.adminEmail = identity.email;
-      return next();
-    }
-    return new Response('Invalid Access token.', { status: 403 });
+    if (!identity) return new Response('Invalid Access token.', { status: 403 });
+    context.locals.adminEmail = identity.email;
   }
+
+  // 3. Steady state: an admin password is set (via the setup wizard) → require
+  // a valid signed session. AUTH_SECRET is mandatory in production: falling
+  // back to the stored password hash would turn a D1 leak into session forgery.
+  const cred = await adminCredential(env.DB);
+  if (cred.enabled) {
+    if (path === '/admin/login') return next();
+    const signingKey =
+      env.AUTH_SECRET && env.AUTH_SECRET.length >= 32
+        ? env.AUTH_SECRET
+        : import.meta.env.DEV
+          ? cred.tagSource
+          : '';
+    if (!signingKey) {
+      return new Response('Admin authentication is not configured securely.', { status: 503 });
+    }
+    const session = context.cookies.get('admin_session')?.value ?? null;
+    if (await verifySession(session, signingKey, cred.tagSource, Date.now() / 1000)) return next();
+    if (path.startsWith('/api/')) {
+      return new Response('Authentication required.', { status: 401 });
+    }
+    return context.redirect('/admin/login', 303);
+  }
+
+  // Access-only deployment: the verified identity above is the credential.
+  if (accessConfigured) return next();
 
   // 4. Bootstrap (first run): no admin password and no Access configuration. The
   //    setup wizard is open so the operator can create the password — which trips
@@ -277,6 +284,9 @@ const SECURITY_HEADERS: Record<string, string> = {
   'x-content-type-options': 'nosniff', // don't MIME-sniff responses
   'x-frame-options': 'DENY', // block framing (clickjacking) — nothing here is meant to be embedded
   'strict-transport-security': 'max-age=31536000; includeSubDomains', // force HTTPS for a year
+  'referrer-policy': 'strict-origin-when-cross-origin',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+  'cross-origin-opener-policy': 'same-origin',
 };
 
 /** Add the security headers, rebuilding when the response's headers are immutable

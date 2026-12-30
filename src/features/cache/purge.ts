@@ -29,6 +29,14 @@ export async function purgeCacheTags(
 ): Promise<void> {
   const normalized = normalizeCacheTags(tags);
   if (normalized.length === 0) return;
+  // Workers Caching is disabled in the free-plan default config, and local
+  // Miniflare exposes a cache object without purge(). There is no shared cache
+  // to invalidate in that state; failing the already-saved mutation (setup,
+  // product edits) would be worse than the bounded TTL it was protecting.
+  if (typeof purger?.purge !== 'function') {
+    console.warn(JSON.stringify({ event: 'workers_cache_purge_unavailable', mode: 'tags' }));
+    return;
+  }
 
   try {
     const result = await purger.purge({ tags: normalized });
@@ -60,6 +68,10 @@ export function purgeProductCache(
 export async function purgeEntireCache(
   purger: CachePurger = cache,
 ): Promise<void> {
+  if (typeof purger?.purge !== 'function') {
+    console.warn(JSON.stringify({ event: 'workers_cache_purge_unavailable', mode: 'everything' }));
+    return;
+  }
   try {
     const result = await purger.purge({ purgeEverything: true });
     if (result.success) return;
@@ -80,7 +92,7 @@ export async function purgeStockProductCache(
   purger: CachePurger = cache,
 ): Promise<void> {
   const tags = productCacheTags(productPublicIds);
-  if (tags.length === 0) return;
+  if (tags.length === 0 || typeof purger?.purge !== 'function') return;
 
   try {
     const result = await purger.purge({ tags });

@@ -66,8 +66,7 @@ function fakeStorage({ failPut = false, failDelete = false } = {}) {
   };
 }
 
-const png = (name = 'photo.png') =>
-  new File([new Uint8Array(8)], name, { type: 'image/png' });
+const png = (name = 'photo.png') => pngSized(1, 1, name);
 
 /** A real PNG header, so the dimension parser has something valid to read. */
 const pngSized = (w, h, name = 'photo.png') => {
@@ -196,13 +195,15 @@ try {
     assert.equal(media.height, 630);
   });
 
-  // A header we cannot parse must cost the dimensions, never the upload — the
-  // renderer simply omits width/height, which is the pre-0029 behaviour.
-  await check('an unreadable header leaves dimensions NULL without failing', async () => {
-    const media = await uploadMedia(db, fakeStorage(), png('junk.png'), 'junk.png');
-    assert.equal(media.width, null);
-    assert.equal(media.height, null);
-    assert.ok(media.id, 'row was still created');
+  // Declared MIME is not trusted: content whose magic bytes / dimensions do
+  // not verify is rejected before anything reaches storage or D1.
+  await check('a renamed non-image is rejected before storage', async () => {
+    const storage = fakeStorage();
+    const before = await countMedia(db);
+    const junk = new File([new Uint8Array(8)], 'junk.png', { type: 'image/png' });
+    await assert.rejects(() => uploadMedia(db, storage, junk, 'junk.png'), /does not match/);
+    assert.equal(storage.objects.size, 0, 'junk object was written');
+    assert.equal(await countMedia(db), before, 'junk media row was created');
   });
 
   await check('successful upload writes the object and creates the row', async () => {

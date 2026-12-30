@@ -1,0 +1,71 @@
+---
+import type { CatalogPageModel } from '../../features/storefront/models';
+import ProductCard from './ProductCard.astro';
+import CatalogSort from '../../features/storefront/controls/CatalogSort.astro';
+import CatalogPagination from '../../features/storefront/controls/CatalogPagination.astro';
+
+/**
+ * STORE-OWNED. Edit freely — this file belongs to your store.
+ *
+ * The catalog, rendered at both `/` and `/products`. It performs no queries and
+ * parses no query parameters: every product, link, and URL on `model` is
+ * already built and bounded.
+ *
+ * Keep <CatalogSort> and <CatalogPagination>. Their hrefs encode the query
+ * semantics the catalog's canonical URLs and caching depend on, and their
+ * landmarks and rel hints are what make a paginated series legible to crawlers.
+ *
+ * See CUSTOMIZING.md for the full contract.
+ */
+interface Props {
+  model: CatalogPageModel;
+}
+
+const { model } = Astro.props;
+---
+
+<section class="relative mb-12 overflow-hidden rounded-[2rem] bg-[#17211d] px-6 py-10 text-[#f7f0e4] shadow-xl sm:px-10 sm:py-14">
+  <div class="absolute -right-10 -top-16 h-56 w-56 rounded-full bg-[#c63d17]" aria-hidden="true"></div>
+  <div class="absolute bottom-8 right-24 h-10 w-10 rounded-full bg-[#f2b705]" aria-hidden="true"></div>
+  <div class="relative max-w-2xl">
+    <p class="text-xs font-bold uppercase tracking-[0.3em] text-[#f2b705]">{model.eyebrow} · NUQTA</p>
+    <h1 class="mt-4 text-5xl font-black leading-[1.05] tracking-tight sm:text-7xl">نقطة<span class="text-[#ff6b3d]">.</span></h1>
+    <p class="mt-4 text-xl font-semibold sm:text-2xl">مختارات يومية، بلا ضجيج.</p>
+    <p class="mt-3 max-w-xl text-sm leading-6 text-[#d8dfd7] sm:text-base">Everyday objects, carefully chosen — clear prices, secure checkout, and a store that stays out of your way.</p>
+    <p class="mt-6 text-xs uppercase tracking-[0.25em] text-[#b9c4ba]">{model.heading}</p>
+  </div>
+</section>
+
+{
+  model.categories.length > 0 && (
+    <div class="mb-12 flex flex-wrap gap-x-6 gap-y-2 text-xs uppercase tracking-widest text-muted">
+      {model.categories.map((category) => (
+        <a
+          href={category.href}
+          class="border-b border-transparent pb-0.5 hover:border-brand hover:text-brand"
+        >
+          {category.text}
+        </a>
+      ))}
+    </div>
+  )
+}
+
+<CatalogSort model={model.sort} />
+
+{
+  /* role="status" is the contract, not the wording: an empty catalog must
+     announce itself to assistive technology rather than rendering a blank
+     grid. Reword it freely; keep the role and keep it non-empty. */
+  model.products.length === 0 && (
+    <p role="status" class="text-muted">
+      No products yet — the first collection is being prepared.
+    </p>
+  )
+}
+
+<ul class="grid grid-cols-2 gap-x-6 gap-y-12 lg:grid-cols-3">
+  {model.products.map((card, i) => <ProductCard card={card} index={i} />)}
+</ul>
+
+<CatalogPagination model={model.pagination} />

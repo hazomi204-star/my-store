@@ -9,7 +9,9 @@ export const prerender = false;
 
 // Quote a CSV field only when it contains a comma, quote, or newline.
 const esc = (v: unknown): string => {
-  const s = v == null ? '' : String(v);
+  const raw = v == null ? '' : String(v);
+  // Customer-controlled text must not become a spreadsheet formula on open.
+  const s = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 // Minor units → major-unit string, scaled by the order's own currency.

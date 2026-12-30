@@ -59,6 +59,13 @@ describe('Workers cache purge', () => {
     expect(purge).toHaveBeenCalledOnce();
   });
 
+  it('treats a cache without purge() as disabled, not as a failed mutation', async () => {
+    const unavailable = {} as CachePurger;
+    await expect(purgeCacheTags(['catalog'], unavailable)).resolves.toBeUndefined();
+    await expect(purgeEntireCache(unavailable)).resolves.toBeUndefined();
+    await expect(purgeStockProductCache(['prod_a'], unavailable)).resolves.toBeUndefined();
+  });
+
   it('does not turn a rate-limited stock transition into purge-everything', async () => {
     const purge = vi.fn(async () => result(false));
     await expect(purgeStockProductCache(['prod_a'], { purge })).resolves.toBeUndefined();

@@ -19,6 +19,26 @@ const ALLOWED = new Map([
 ]);
 
 /** Returns a user-facing error string if the upload is invalid, else null. */
+const MAGIC: Record<string, (b: Uint8Array) => boolean> = {
+  'image/jpeg': (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  'image/png': (b) => [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((v, i) => b[i] === v),
+  'image/gif': (b) => String.fromCharCode(...b.slice(0, 6)) === 'GIF87a' || String.fromCharCode(...b.slice(0, 6)) === 'GIF89a',
+  'image/webp': (b) =>
+    String.fromCharCode(...b.slice(0, 4)) === 'RIFF' && String.fromCharCode(...b.slice(8, 12)) === 'WEBP',
+};
+
+/** Content check: declared MIME must match magic bytes and readable dimensions. */
+export function validateImageBytes(file: File, bytes: Uint8Array): string | null {
+  const declared = validateUpload(file);
+  if (declared) return declared;
+  if (!MAGIC[file.type]?.(bytes)) return 'Image content does not match its file type.';
+  const dimensions = readImageDimensions(bytes);
+  if (!dimensions || dimensions.width * dimensions.height > 40_000_000) {
+    return 'Image dimensions could not be verified or are too large.';
+  }
+  return null;
+}
+
 export function validateUpload(file: File): string | null {
   if (!ALLOWED.has(file.type)) {
     return 'Image must be JPEG, PNG, WebP, or GIF.';
@@ -76,8 +96,11 @@ export async function uploadMedia(
   // is already the OPTIMIZED file — every caller passes optimizeUpload(file) —
   // so these dimensions describe the object actually stored, not the original.
   const buffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(buffer);
+  const contentError = validateImageBytes(file, bytes);
+  if (contentError) throw new Error(contentError);
   await storage.put(key, buffer, file.type);
-  const dimensions = readImageDimensions(new Uint8Array(buffer));
+  const dimensions = readImageDimensions(bytes);
   try {
     return await createMediaRecord(db, {
       image_key: key,

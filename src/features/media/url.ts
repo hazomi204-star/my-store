@@ -7,5 +7,8 @@
  * route; otherwise a root-relative `/images/...` path.
  */
 export function mediaUrl(imageKey: string, baseUrl = ''): string {
+  // Bundled preview assets live in public/ and are served by the asset layer,
+  // not R2. The prefix is explicit so a stored object can never shadow them.
+  if (imageKey.startsWith('public/')) return `/${imageKey.slice('public/'.length)}`;
   return baseUrl ? `${baseUrl}/${imageKey}` : `/images/${imageKey}`;
 }

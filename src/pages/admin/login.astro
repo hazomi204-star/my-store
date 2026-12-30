@@ -17,7 +17,7 @@ if (!cred.enabled) return Astro.redirect('/admin/setup', 303);
 // Sessions are signed with AUTH_SECRET (high-entropy), bound to the credential via a
 // tag so rotation invalidates them. Fall back to the credential as the key only when
 // AUTH_SECRET isn't set (degrades to the old behaviour rather than breaking login).
-const signingKey = env.AUTH_SECRET || cred.tagSource;
+const signingKey = env.AUTH_SECRET && env.AUTH_SECRET.length >= 32 ? env.AUTH_SECRET : import.meta.env.DEV ? cred.tagSource : '';
 
 const now = Date.now() / 1000;
 // Already signed in → straight to the admin.
@@ -27,7 +27,7 @@ if (
   return Astro.redirect('/admin', 303);
 }
 
-const SESSION_TTL = 7 * 24 * 3600; // 7 days
+const SESSION_TTL = 24 * 3600; // 24 hours
 let error = '';
 
 if (Astro.request.method === 'POST') {
@@ -43,12 +43,12 @@ if (Astro.request.method === 'POST') {
     tsSecret,
     Astro.request.headers.get('CF-Connecting-IP'),
   );
-  const pwOk = await cred.verify(form.get('password')?.toString() ?? '');
+  const pwOk = !!signingKey && (await cred.verify(form.get('password')?.toString() ?? ''));
 
   if (!tsOk) {
     error = 'Verification failed — please try again.';
   } else if (!pwOk) {
-    error = 'Incorrect password.';
+    error = signingKey ? 'Incorrect password.' : 'Admin sign-in is not configured securely yet.';
   } else {
     const token = await signSession(signingKey, cred.tagSource, SESSION_TTL, now);
     Astro.cookies.set('admin_session', token, {

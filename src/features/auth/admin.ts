@@ -17,6 +17,20 @@ export async function setAdminPassword(db: D1Database, password: string): Promis
   await setSetting(db, HASH_KEY, password ? await hashPassword(password) : null);
 }
 
+/**
+ * Claim the first admin password exactly once. The INSERT ... DO NOTHING is
+ * the atomic gate: concurrent bootstrap requests cannot both win, and the
+ * loser must not be issued a session for a password it did not set.
+ */
+export async function claimAdminPassword(db: D1Database, password: string): Promise<boolean> {
+  const hash = await hashPassword(password);
+  const result = await db
+    .prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING')
+    .bind(HASH_KEY, hash)
+    .run();
+  return (result.meta?.changes ?? 0) === 1;
+}
+
 /** The stored password hash (the session-tag source), or null when none is set. */
 export function adminPasswordHash(db: D1Database): Promise<string | null> {
   return getSetting(db, HASH_KEY);

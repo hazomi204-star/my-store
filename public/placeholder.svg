@@ -1,11 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid meet" role="img" aria-label="No product image">
-  <rect width="400" height="400" fill="#f3f4f6"/>
-  <clipPath id="panel">
-    <rect x="108" y="120" width="184" height="160" rx="16"/>
-  </clipPath>
-  <rect x="108" y="120" width="184" height="160" rx="16" fill="#e5e7eb"/>
-  <g clip-path="url(#panel)">
-    <circle cx="156" cy="168" r="16" fill="#9ca3af"/>
-    <polygon points="108,280 178,206 222,250 252,202 292,280" fill="#9ca3af"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" role="img" aria-label="NUQTA product preview"><rect width="800" height="800" fill="#f7f0e4"/><circle cx="610" cy="180" r="150" fill="#c63d17"/><circle cx="180" cy="620" r="90" fill="#0b6b57"/><circle cx="400" cy="400" r="170" fill="#17211d"/><circle cx="470" cy="470" r="34" fill="#f2b705"/><text x="400" y="430" text-anchor="middle" font-family="Arial,sans-serif" font-size="72" font-weight="900" fill="#f7f0e4">NUQTA</text></svg>
