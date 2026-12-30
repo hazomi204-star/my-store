@@ -44,8 +44,10 @@ declare namespace App {
 declare namespace Cloudflare {
   interface Env {
     DB: import('@cloudflare/workers-types').D1Database;
-    BUCKET: import('@cloudflare/workers-types').R2Bucket;
-    FILES: import('@cloudflare/workers-types').R2Bucket;
+    // Optional so the public storefront can deploy before R2 is enabled on
+    // the account; uploads/downloads stay unavailable until buckets bind.
+    BUCKET?: import('@cloudflare/workers-types').R2Bucket;
+    FILES?: import('@cloudflare/workers-types').R2Bucket;
     // Native edge counters for anonymous credential and paid-provider abuse.
     // Optional in the type so an older custom config fails open during upgrade;
     // the provisioning template and active project config declare them.
